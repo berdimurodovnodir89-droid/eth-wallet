@@ -1,0 +1,60 @@
+name: iOS Build (IPA)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Flutter o'rnatish
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: main.dart'ni saqlab turish
+        run: cp lib/main.dart /tmp/main.dart
+
+      - name: iOS/Android platformalarini yaratish
+        run: |
+          flutter create --platforms=ios,android --project-name eth_wallet .
+          cp /tmp/main.dart lib/main.dart
+
+      - name: Info.plist — ruxsat va ilova nomi
+        run: |
+          PLIST=ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Profil rasmini tanlash uchun galereyaga ruxsat'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription 'Profil rasmini tanlash uchun galereyaga ruxsat'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Profil rasmini olish uchun kameraga ruxsat'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 'Profil rasmini olish uchun kameraga ruxsat'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string 'ETH Wallet'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'ETH Wallet'" "$PLIST"
+
+      - name: Paketlarni yuklash
+        run: flutter pub get
+
+      - name: Ilova ikonkasini yaratish
+        run: dart run flutter_launcher_icons
+
+      - name: iOS build (imzosiz)
+        run: flutter build ios --release --no-codesign
+
+      - name: Imzosiz IPA yasash
+        run: |
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          cp -r Runner.app Payload/
+          zip -r -q ETHWallet.ipa Payload
+          cd -
+          mkdir -p artifacts
+          cp build/ios/iphoneos/ETHWallet.ipa artifacts/
+
+      - name: IPA faylni yuklash
+        uses: actions/upload-artifact@v4
+        with:
+          name: ETHWallet-ipa
+          path: artifacts/ETHWallet.ipa
+          if-no-files-found: error
